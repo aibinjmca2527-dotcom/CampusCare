@@ -311,15 +311,16 @@
             </div>
             <div class="cc-card-body">
                 <div class="cc-video-frame" style="max-width:880px;margin:0 auto;">
-                    <video id="tutorialVideo" width="100%" preload="none" poster="<%= ctx %>/images/video-thumbnail.jpg" style="display:block;width:100%;">
+                    <video id="tutorialVideo" width="100%" preload="metadata" playsinline poster="<%= ctx %>/images/video-thumbnail.jpg">
                         <source src="<%= ctx %>/videos/tutorial.mp4" type="video/mp4">
                         Your browser does not support HTML5 video playback.
                     </video>
                     <div id="videoOverlay" class="cc-video-overlay" onclick="playTutorialVideo()" role="button" tabindex="0" aria-label="Play walkthrough video">
-                        <div class="cc-play-btn"><i class="fas fa-play"></i></div>
-                        <span style="color:#FFFFFF;font-size:0.875rem;font-weight:600;background:rgba(16,42,71,0.72);padding:0.3rem 0.85rem;border-radius:999px;">
-                            Watch Platform Walkthrough
-                        </span>
+                        <div class="cc-video-trigger">
+                            <span class="cc-play-btn"><i class="fas fa-play"></i></span>
+                            <span class="cc-video-label-full">Watch Walkthrough &bull; 0:40</span>
+                            <span class="cc-video-label-short">Play &bull; 0:40</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -342,8 +343,13 @@ function playTutorialVideo() {
     var overlay = document.getElementById('videoOverlay');
     if (video && overlay) {
         video.controls = true;
-        video.play();
         overlay.style.display = 'none';
+        var playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(function() {
+                overlay.style.display = 'flex';
+            });
+        }
     }
 }
 var vidOverlay = document.getElementById('videoOverlay');

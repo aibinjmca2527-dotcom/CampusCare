@@ -171,7 +171,7 @@
             <!-- Bento Grid -->
             <div class="cc-bento">
                 <!-- Executive KPI Row (12 cols) -->
-                <div class="cc-span-12 cc-kpi-row">
+                <div class="cc-span-12 cc-kpi-row cc-kpi-row-6">
                     <div class="cc-kpi-card">
                         <div class="cc-kpi-top">
                             <span class="cc-kpi-label">Total Complaints</span>
