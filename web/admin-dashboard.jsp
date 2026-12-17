@@ -6,7 +6,12 @@
 <%!
     private static String jsStr(String s) {
         if (s == null) return "''";
-        return "'" + s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ").replace("\r", "") + "'";
+        return "'" + s.replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+                .replace("\n", " ")
+                .replace("\r", "") + "'";
     }
 %>
 <%
@@ -567,6 +572,7 @@
             <div id="updateIssueContext" class="cc-detail-box" style="margin-bottom:1.125rem;"></div>
 
             <form id="updateIssueForm" action="<%= ctx %>/UpdateStatusServlet" method="post">
+                <jsp:include page="includes/csrf-field.jsp"/>
                 <input type="hidden" name="issueId" id="modalIssueId">
                 <input type="hidden" name="assignedTechnicianId" id="modalTechId">
                 <input type="hidden" name="banUser" id="banUserInput" value="false">

@@ -1,6 +1,7 @@
 package com.campuscare.servlet;
 
 import com.campuscare.db.DBConnection;
+import com.campuscare.util.CsrfUtil;
 import com.campuscare.util.ImageValidationUtil;
 import com.campuscare.util.PasswordUtil;
 import com.campuscare.util.UploadUtil;
@@ -20,7 +21,7 @@ import javax.servlet.http.HttpSession;
 import javax.servlet.http.Part;
 
 @WebServlet("/UpdateProfileServlet")
-@MultipartConfig(maxFileSize = 5242880)
+@MultipartConfig(maxFileSize = 5242880, maxRequestSize = 6291456, fileSizeThreshold = 1048576)
 public class UpdateProfileServlet extends HttpServlet {
 
     @Override
@@ -32,6 +33,11 @@ public class UpdateProfileServlet extends HttpServlet {
         HttpSession session = request.getSession(false);
         if (session == null || session.getAttribute("userId") == null) {
             response.sendRedirect(request.getContextPath() + "/login.jsp");
+            return;
+        }
+
+        if (!CsrfUtil.isValid(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid or missing CSRF token.");
             return;
         }
 

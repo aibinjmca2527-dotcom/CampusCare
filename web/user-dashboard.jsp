@@ -415,6 +415,7 @@
                 Your request <strong style="color:var(--cc-text);">"<%= ccEsc(String.valueOf(request.getAttribute("unratedIssueTitle"))) %>"</strong> has been resolved. Please rate the repair service.
             </p>
             <form action="<%= ctx %>/SubmitRatingServlet" method="post">
+                <jsp:include page="includes/csrf-field.jsp"/>
                 <input type="hidden" name="issueId" value="<%= request.getAttribute("unratedIssueId") %>">
                 <input type="hidden" name="redirect" value="dashboard">
                 <div class="cc-field">

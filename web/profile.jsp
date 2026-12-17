@@ -112,6 +112,7 @@
                     </div>
                     <div class="cc-card-body">
                         <form action="<%= ctx %>/UpdateProfileServlet" method="post" enctype="multipart/form-data" id="profileForm">
+                            <jsp:include page="includes/csrf-field.jsp"/>
                             <div class="cc-field">
                                 <label for="profilePhotoInput" class="cc-label">Profile Photo <span class="cc-opt">(JPG or PNG, max 5MB)</span></label>
                                 <input type="file" name="profilePhoto" id="profilePhotoInput" class="cc-input" accept="image/jpeg,image/png,image/jpg" style="padding:0.45rem 0.75rem;">

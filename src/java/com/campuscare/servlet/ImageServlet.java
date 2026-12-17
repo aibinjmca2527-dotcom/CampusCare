@@ -60,6 +60,7 @@ public class ImageServlet extends HttpServlet {
         response.setContentType(mimeType);
         response.setContentLengthLong(file.length());
         response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Content-Security-Policy", "default-src 'none'");
         response.setHeader("Cache-Control", "private, max-age=3600");
 
         try (FileInputStream in = new FileInputStream(file);

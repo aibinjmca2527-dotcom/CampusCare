@@ -2,6 +2,7 @@ package com.campuscare.servlet;
 
 import com.campuscare.db.DBConnection;
 import com.campuscare.util.PasswordUtil;
+import com.campuscare.util.RateLimitUtil;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -14,11 +15,21 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet("/RegisterServlet")
 public class RegisterServlet extends HttpServlet {
 
+    private static final int MAX_REGISTRATIONS = 10;
+    private static final long WINDOW_MS = 10 * 60 * 1000L;
+
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         request.setCharacterEncoding("UTF-8");
+        String rateKey = "register:" + RateLimitUtil.clientIp(request);
+        if (!RateLimitUtil.isAllowed(rateKey, MAX_REGISTRATIONS, WINDOW_MS)) {
+            request.setAttribute("error", "Too many registration attempts. Please wait a few minutes and try again.");
+            request.getRequestDispatcher("register.jsp").forward(request, response);
+            return;
+        }
+
         String fullName = request.getParameter("fullName");
         String email = request.getParameter("email");
         String phone = request.getParameter("phone");
@@ -43,6 +54,13 @@ public class RegisterServlet extends HttpServlet {
         String trimmedEmail = email.trim();
         if (!trimmedEmail.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$") || trimmedEmail.length() > 150) {
             request.setAttribute("error", "Please enter a valid email address.");
+            request.getRequestDispatcher("register.jsp").forward(request, response);
+            return;
+        }
+
+        String cleanDepartment = department.trim().replaceAll("[\\p{Cntrl}]", "");
+        if (cleanDepartment.isEmpty() || cleanDepartment.length() > 100) {
+            request.setAttribute("error", "Please select a valid department.");
             request.getRequestDispatcher("register.jsp").forward(request, response);
             return;
         }
@@ -80,7 +98,7 @@ public class RegisterServlet extends HttpServlet {
             insert.setString(2, trimmedEmail);
             insert.setString(3, PasswordUtil.hash(password));
             insert.setString(4, normalizedPhone);
-            insert.setString(5, department.trim());
+            insert.setString(5, cleanDepartment);
             insert.executeUpdate();
 
             request.getSession().setAttribute("successMsg", "Account created. Please sign in.");

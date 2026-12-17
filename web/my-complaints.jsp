@@ -258,6 +258,7 @@
 
                                             <% if ("Pending".equals(st)) { %>
                                             <form id="deleteIssueForm_<%= item.get("id") %>" action="<%= ctx %>/DeleteIssueServlet" method="post" style="display:inline;">
+                                                <jsp:include page="includes/csrf-field.jsp"/>
                                                 <input type="hidden" name="issueId" value="<%= item.get("id") %>">
                                                 <button type="button" class="cc-btn cc-btn-danger cc-btn-sm" onclick="openDeleteIssueModal(<%= item.get("id") %>, '<%= ccEsc(item.get("ref")) %>')" title="Withdraw complaint">
                                                     <i class="fas fa-trash-alt"></i>
@@ -380,6 +381,7 @@
         </div>
         <div class="cc-modal-body">
             <form action="<%= ctx %>/SubmitRatingServlet" method="post">
+                <jsp:include page="includes/csrf-field.jsp"/>
                 <input type="hidden" id="ratingIssueId" name="issueId">
                 <div class="cc-field">
                     <label class="cc-label">Rating (1 to 5 Stars) <span class="cc-req">*</span></label>

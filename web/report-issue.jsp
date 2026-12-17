@@ -54,6 +54,7 @@
                         <jsp:include page="includes/toast-alerts.jsp"/>
 
                         <form action="<%= ctx %>/ReportIssueServlet" method="post" enctype="multipart/form-data" id="reportIssueForm">
+                            <jsp:include page="includes/csrf-field.jsp"/>
                             <div class="cc-field">
                                 <label for="issueTitle" class="cc-label">Issue Title / Summary <span class="cc-req">*</span></label>
                                 <input type="text" name="title" id="issueTitle" class="cc-input" placeholder="e.g. Flickering overhead projector in Room 302" required maxlength="255">

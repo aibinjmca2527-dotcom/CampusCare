@@ -1,7 +1,9 @@
 package com.campuscare.servlet;
 
 import com.campuscare.db.DBConnection;
+import com.campuscare.util.CsrfUtil;
 import com.campuscare.util.PasswordUtil;
+import com.campuscare.util.RateLimitUtil;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -16,6 +18,9 @@ import javax.servlet.http.HttpSession;
 @WebServlet("/LoginServlet")
 public class LoginServlet extends HttpServlet {
 
+    private static final int MAX_FAILED_ATTEMPTS = 10;
+    private static final long WINDOW_MS = 5 * 60 * 1000L;
+
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -26,6 +31,14 @@ public class LoginServlet extends HttpServlet {
 
         if (email == null || email.trim().isEmpty() || password == null || password.isEmpty()) {
             request.setAttribute("error", "Email and password are required.");
+            request.getRequestDispatcher("login.jsp").forward(request, response);
+            return;
+        }
+
+        String trimmedEmail = email.trim().toLowerCase();
+        String rateKey = "login:" + RateLimitUtil.clientIp(request) + ":" + trimmedEmail;
+        if (RateLimitUtil.isBlocked(rateKey, MAX_FAILED_ATTEMPTS, WINDOW_MS)) {
+            request.setAttribute("error", "Too many failed sign-in attempts. Please wait a few minutes and try again.");
             request.getRequestDispatcher("login.jsp").forward(request, response);
             return;
         }
@@ -45,8 +58,8 @@ public class LoginServlet extends HttpServlet {
                         return;
                     }
 
+                    RateLimitUtil.reset(rateKey);
                     int userId = rs.getInt("id");
-                    // Upgrade legacy plaintext passwords transparently to salted PBKDF2-HMAC-SHA256
                     if (PasswordUtil.needsUpgrade(storedPassword)) {
                         try (PreparedStatement upg = conn.prepareStatement("UPDATE users SET password = ? WHERE id = ?")) {
                             upg.setString(1, PasswordUtil.hash(password));
@@ -55,7 +68,6 @@ public class LoginServlet extends HttpServlet {
                         }
                     }
 
-                    // Prevent session fixation by issuing a fresh session
                     HttpSession existing = request.getSession(false);
                     if (existing != null) {
                         existing.invalidate();
@@ -66,6 +78,7 @@ public class LoginServlet extends HttpServlet {
                     session.setAttribute("userEmail", rs.getString("email"));
                     session.setAttribute("userRole", rs.getString("role"));
                     session.setAttribute("profileImage", rs.getString("profile_image"));
+                    CsrfUtil.getToken(session);
 
                     if ("admin".equals(rs.getString("role"))) {
                         response.sendRedirect(request.getContextPath() + "/admin-dashboard.jsp");
@@ -82,6 +95,7 @@ public class LoginServlet extends HttpServlet {
             return;
         }
 
+        RateLimitUtil.recordFailure(rateKey, WINDOW_MS);
         request.setAttribute("error", "Invalid email or password.");
         request.getRequestDispatcher("login.jsp").forward(request, response);
     }

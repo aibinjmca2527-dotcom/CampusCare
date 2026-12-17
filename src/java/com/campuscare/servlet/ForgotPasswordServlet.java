@@ -3,6 +3,7 @@ package com.campuscare.servlet;
 import com.campuscare.db.DBConnection;
 import com.campuscare.util.MailConfig;
 import com.campuscare.util.PasswordUtil;
+import com.campuscare.util.RateLimitUtil;
 import com.campuscare.util.SimpleSmtpMail;
 import java.io.IOException;
 import java.security.SecureRandom;
@@ -22,6 +23,8 @@ public class ForgotPasswordServlet extends HttpServlet {
     private static final String LOWER = "abcdefghijkmnpqrstuvwxyz";
     private static final String DIGITS = "23456789";
     private static final String ALL_CHARS = UPPER + LOWER + DIGITS;
+    private static final int MAX_RESETS_PER_WINDOW = 5;
+    private static final long WINDOW_MS = 10 * 60 * 1000L;
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
@@ -31,6 +34,13 @@ public class ForgotPasswordServlet extends HttpServlet {
         String email = request.getParameter("email");
         if (email == null || email.trim().isEmpty()) {
             request.setAttribute("error", "Please enter your registered email address.");
+            request.getRequestDispatcher("forgot-password.jsp").forward(request, response);
+            return;
+        }
+
+        String rateKey = "forgot:" + RateLimitUtil.clientIp(request);
+        if (!RateLimitUtil.isAllowed(rateKey, MAX_RESETS_PER_WINDOW, WINDOW_MS)) {
+            request.setAttribute("error", "Too many password reset requests. Please wait a few minutes and try again.");
             request.getRequestDispatcher("forgot-password.jsp").forward(request, response);
             return;
         }

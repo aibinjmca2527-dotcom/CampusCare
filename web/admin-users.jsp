@@ -208,6 +208,7 @@
                                         <% } else { %>
                                             <div style="display:inline-flex;gap:0.4rem;">
                                                 <form id="banUserForm_<%= uid %>" action="<%= ctx %>/AdminUserStatusServlet" method="post" style="display:inline;">
+                                                    <jsp:include page="includes/csrf-field.jsp"/>
                                                     <input type="hidden" name="userId" value="<%= uid %>">
                                                     <input type="hidden" name="action" value="<%= isBanned ? "unban" : "ban" %>">
                                                     <button type="button" class="cc-btn <%= isBanned ? "cc-btn-tonal" : "cc-btn-outline" %> cc-btn-sm"
@@ -221,6 +222,7 @@
                                                     </button>
                                                 </form>
                                                 <form id="deleteUserForm_<%= uid %>" action="<%= ctx %>/DeleteUserServlet" method="post" style="display:inline;">
+                                                    <jsp:include page="includes/csrf-field.jsp"/>
                                                     <input type="hidden" name="userId" value="<%= uid %>">
                                                     <button type="button" class="cc-btn cc-btn-danger cc-btn-sm"
                                                         onclick="openDeleteUserModal(this)"

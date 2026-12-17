@@ -245,6 +245,7 @@
                                                 <i class="fas fa-edit"></i> Edit
                                             </button>
                                             <form id="deleteTechForm_<%= tid %>" action="<%= ctx %>/TechnicianServlet" method="post" style="display:inline;">
+                                                <jsp:include page="includes/csrf-field.jsp"/>
                                                 <input type="hidden" name="action" value="delete">
                                                 <input type="hidden" name="techId" value="<%= tid %>">
                                                 <button type="button" class="cc-btn cc-btn-danger cc-btn-sm" onclick="openDeleteModal(<%= tid %>, '<%= ccEsc(t.get("name")) %>')" title="Delete technician">
@@ -380,6 +381,7 @@
         <div class="cc-modal-body">
             <div id="addErrorMsg" class="cc-alert cc-alert-error" style="display:none;"><i class="fas fa-circle-exclamation"></i> <span></span></div>
             <form action="<%= ctx %>/TechnicianServlet" method="post" onsubmit="return validateTechForm('add')">
+                <jsp:include page="includes/csrf-field.jsp"/>
                 <input type="hidden" name="action" value="add">
                 <div class="cc-field">
                     <label for="addName" class="cc-label">Technician Name <span class="cc-req">*</span></label>
@@ -429,6 +431,7 @@
         <div class="cc-modal-body">
             <div id="editErrorMsg" class="cc-alert cc-alert-error" style="display:none;"><i class="fas fa-circle-exclamation"></i> <span></span></div>
             <form action="<%= ctx %>/TechnicianServlet" method="post" onsubmit="return validateTechForm('edit')">
+                <jsp:include page="includes/csrf-field.jsp"/>
                 <input type="hidden" name="action" value="edit">
                 <input type="hidden" name="techId" id="editTechId">
                 <div class="cc-field">

@@ -1,6 +1,7 @@
 package com.campuscare.servlet;
 
 import com.campuscare.db.DBConnection;
+import com.campuscare.util.CsrfUtil;
 import com.campuscare.util.ImageValidationUtil;
 import com.campuscare.util.UploadUtil;
 import java.io.File;
@@ -22,7 +23,7 @@ import javax.servlet.http.HttpSession;
 import javax.servlet.http.Part;
 
 @WebServlet("/ReportIssueServlet")
-@MultipartConfig(maxFileSize = 10485760)
+@MultipartConfig(maxFileSize = 10485760, maxRequestSize = 12582912, fileSizeThreshold = 1048576)
 public class ReportIssueServlet extends HttpServlet {
 
     private static final Set<String> ALLOWED_CATEGORIES = new HashSet<>(Arrays.asList(
@@ -37,6 +38,11 @@ public class ReportIssueServlet extends HttpServlet {
         HttpSession session = request.getSession(false);
         if (session == null || session.getAttribute("userId") == null) {
             response.sendRedirect(request.getContextPath() + "/login.jsp");
+            return;
+        }
+
+        if (!CsrfUtil.isValid(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid or missing CSRF token.");
             return;
         }
 
