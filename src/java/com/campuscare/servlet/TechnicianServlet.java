@@ -5,6 +5,9 @@ import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -15,12 +18,17 @@ import javax.servlet.http.HttpSession;
 @WebServlet("/TechnicianServlet")
 public class TechnicianServlet extends HttpServlet {
 
+    private static final Set<String> ALLOWED_CATEGORIES = new HashSet<>(Arrays.asList(
+            "IT & Network", "Electrical", "Plumbing", "Infrastructure", "Cleanliness", "Other"
+    ));
+
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userId") == null || !"admin".equals(session.getAttribute("userRole"))) {
+        request.setCharacterEncoding("UTF-8");
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userId") == null || !"admin".equals(session.getAttribute("userRole"))) {
             response.sendRedirect(request.getContextPath() + "/login.jsp");
             return;
         }
@@ -59,14 +67,20 @@ public class TechnicianServlet extends HttpServlet {
             return;
         }
 
-        if (!name.trim().matches("^[a-zA-Z\\s]{2,50}$")) {
-            session.setAttribute("errorMsg", "Name must contain only letters and spaces (min 2 characters).");
+        if (!ALLOWED_CATEGORIES.contains(category.trim())) {
+            session.setAttribute("errorMsg", "Please select a valid technician category.");
             response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
             return;
         }
 
-        if (!phone.trim().matches("^\\+?[0-9\\s]{10,}$")) {
-            session.setAttribute("errorMsg", "Phone number must be at least 10 digits (no letters).");
+        if (!name.trim().matches("^[a-zA-Z\\s]{2,50}$")) {
+            session.setAttribute("errorMsg", "Name must contain only letters and spaces (2–50 characters).");
+            response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
+            return;
+        }
+
+        if (!phone.trim().matches("^\\+?[0-9\\s]{10,20}$")) {
+            session.setAttribute("errorMsg", "Phone number must be 10–20 digits/spaces with optional leading '+'.");
             response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
             return;
         }
@@ -84,7 +98,7 @@ public class TechnicianServlet extends HttpServlet {
             session.setAttribute("successMsg", "Technician added successfully.");
         } catch (Exception e) {
             e.printStackTrace();
-            session.setAttribute("errorMsg", "Failed to add technician: " + e.getMessage());
+            session.setAttribute("errorMsg", "Unable to add technician right now.");
         }
         response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
     }
@@ -105,33 +119,44 @@ public class TechnicianServlet extends HttpServlet {
             return;
         }
 
-        if (!name.trim().matches("^[a-zA-Z\\s]{2,50}$")) {
-            session.setAttribute("errorMsg", "Name must contain only letters and spaces (min 2 characters).");
+        if (!ALLOWED_CATEGORIES.contains(category.trim())) {
+            session.setAttribute("errorMsg", "Please select a valid technician category.");
             response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
             return;
         }
 
-        if (!phone.trim().matches("^\\+?[0-9\\s]{10,}$")) {
-            session.setAttribute("errorMsg", "Phone number must be at least 10 digits (no letters).");
+        if (!name.trim().matches("^[a-zA-Z\\s]{2,50}$")) {
+            session.setAttribute("errorMsg", "Name must contain only letters and spaces (2–50 characters).");
+            response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
+            return;
+        }
+
+        if (!phone.trim().matches("^\\+?[0-9\\s]{10,20}$")) {
+            session.setAttribute("errorMsg", "Phone number must be 10–20 digits/spaces with optional leading '+'.");
             response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
             return;
         }
 
         int active = "1".equals(activeStr) ? 1 : 0;
 
-        try (Connection conn = DBConnection.getConnection()) {
-            PreparedStatement pst = conn.prepareStatement(
-                    "UPDATE technicians SET name = ?, category = ?, phone_number = ?, active = ? WHERE id = ?");
-            pst.setString(1, name.trim());
-            pst.setString(2, category.trim());
-            pst.setString(3, phone.trim());
-            pst.setInt(4, active);
-            pst.setInt(5, Integer.parseInt(idStr));
-            pst.executeUpdate();
-            session.setAttribute("successMsg", "Technician updated successfully.");
+        try {
+            int techId = Integer.parseInt(idStr.trim());
+            try (Connection conn = DBConnection.getConnection()) {
+                PreparedStatement pst = conn.prepareStatement(
+                        "UPDATE technicians SET name = ?, category = ?, phone_number = ?, active = ? WHERE id = ?");
+                pst.setString(1, name.trim());
+                pst.setString(2, category.trim());
+                pst.setString(3, phone.trim());
+                pst.setInt(4, active);
+                pst.setInt(5, techId);
+                pst.executeUpdate();
+                session.setAttribute("successMsg", "Technician updated successfully.");
+            }
+        } catch (NumberFormatException e) {
+            session.setAttribute("errorMsg", "Invalid technician ID.");
         } catch (Exception e) {
             e.printStackTrace();
-            session.setAttribute("errorMsg", "Failed to update technician: " + e.getMessage());
+            session.setAttribute("errorMsg", "Unable to update technician right now.");
         }
         response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
     }
@@ -145,38 +170,41 @@ public class TechnicianServlet extends HttpServlet {
             return;
         }
 
-        try (Connection conn = DBConnection.getConnection()) {
-            // Unassign from issues first
-            PreparedStatement unassign = conn.prepareStatement(
-                    "UPDATE issues SET assigned_technician_id = NULL WHERE assigned_technician_id = ?");
-            unassign.setInt(1, Integer.parseInt(idStr));
-            unassign.executeUpdate();
+        try {
+            int techId = Integer.parseInt(idStr.trim());
+            try (Connection conn = DBConnection.getConnection()) {
+                PreparedStatement unassign = conn.prepareStatement(
+                        "UPDATE issues SET assigned_technician_id = NULL WHERE assigned_technician_id = ?");
+                unassign.setInt(1, techId);
+                unassign.executeUpdate();
 
-            PreparedStatement pst = conn.prepareStatement("DELETE FROM technicians WHERE id = ?");
-            pst.setInt(1, Integer.parseInt(idStr));
-            pst.executeUpdate();
-            session.setAttribute("successMsg", "Technician deleted successfully.");
+                PreparedStatement pst = conn.prepareStatement("DELETE FROM technicians WHERE id = ?");
+                pst.setInt(1, techId);
+                pst.executeUpdate();
+                session.setAttribute("successMsg", "Technician deleted successfully.");
+            }
+        } catch (NumberFormatException e) {
+            session.setAttribute("errorMsg", "Invalid technician ID.");
         } catch (Exception e) {
             e.printStackTrace();
-            session.setAttribute("errorMsg", "Failed to delete technician: " + e.getMessage());
+            session.setAttribute("errorMsg", "Unable to delete technician right now.");
         }
         response.sendRedirect(request.getContextPath() + "/admin-technicians.jsp");
     }
 
-    /* GET – used to fetch technicians by category as JSON for the auto-suggest */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userId") == null || !"admin".equals(session.getAttribute("userRole"))) {
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userId") == null || !"admin".equals(session.getAttribute("userRole"))) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
 
         String category = request.getParameter("category");
         if (category == null || category.trim().isEmpty()) {
-            response.setContentType("application/json");
+            response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write("[]");
             return;
         }

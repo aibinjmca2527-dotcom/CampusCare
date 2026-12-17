@@ -18,8 +18,9 @@ public class SubmitRatingServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userId") == null) {
+        request.setCharacterEncoding("UTF-8");
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userId") == null) {
             response.sendRedirect(request.getContextPath() + "/login.jsp");
             return;
         }
@@ -29,39 +30,45 @@ public class SubmitRatingServlet extends HttpServlet {
         String ratingStr = request.getParameter("rating");
         String feedback = request.getParameter("feedback");
         String redirect = request.getParameter("redirect");
+        String targetPage = "dashboard".equals(redirect) ? "/user-dashboard.jsp" : "/my-complaints.jsp";
 
-        if (issueIdStr == null || ratingStr == null || feedback == null) {
-            session.setAttribute("errorMsg", "Invalid rating data.");
-            if ("dashboard".equals(redirect)) response.sendRedirect(request.getContextPath() + "/user-dashboard.jsp");
-            else response.sendRedirect(request.getContextPath() + "/my-complaints.jsp");
+        if (issueIdStr == null || ratingStr == null) {
+            session.setAttribute("errorMsg", "Please select a rating before submitting.");
+            response.sendRedirect(request.getContextPath() + targetPage);
             return;
         }
 
-        try (Connection conn = DBConnection.getConnection()) {
-            // Update the issue with the user rating, ensuring the issue belongs to the logged-in user
-            PreparedStatement pst = conn.prepareStatement(
-                    "UPDATE issues SET user_rating = ?, user_feedback = ? WHERE id = ? AND user_id = ? AND status = 'Resolved'");
-            pst.setInt(1, Integer.parseInt(ratingStr));
-            pst.setString(2, feedback.trim());
-            pst.setInt(3, Integer.parseInt(issueIdStr));
-            pst.setInt(4, userId);
-            
-            int updated = pst.executeUpdate();
-            
-            if (updated > 0) {
-                session.setAttribute("successMsg", "Thank you for your feedback!");
-            } else {
-                session.setAttribute("errorMsg", "Failed to submit rating. The issue might not be resolved yet.");
+        try {
+            int issueId = Integer.parseInt(issueIdStr.trim());
+            int rating = Integer.parseInt(ratingStr.trim());
+            if (rating < 1 || rating > 5) {
+                session.setAttribute("errorMsg", "Rating must be between 1 and 5 stars.");
+                response.sendRedirect(request.getContextPath() + targetPage);
+                return;
             }
+
+            try (Connection conn = DBConnection.getConnection()) {
+                PreparedStatement pst = conn.prepareStatement(
+                        "UPDATE issues SET user_rating = ?, user_feedback = ? WHERE id = ? AND user_id = ? AND status = 'Resolved'");
+                pst.setInt(1, rating);
+                pst.setString(2, feedback != null ? feedback.trim() : "");
+                pst.setInt(3, issueId);
+                pst.setInt(4, userId);
+
+                int updated = pst.executeUpdate();
+                if (updated > 0) {
+                    session.setAttribute("successMsg", "Thank you for your feedback!");
+                } else {
+                    session.setAttribute("errorMsg", "Failed to submit rating. The issue might not be resolved yet.");
+                }
+            }
+        } catch (NumberFormatException e) {
+            session.setAttribute("errorMsg", "Invalid rating values submitted.");
         } catch (Exception e) {
             e.printStackTrace();
-            session.setAttribute("errorMsg", "An error occurred while saving your feedback.");
+            session.setAttribute("errorMsg", "Unable to save your feedback right now.");
         }
 
-        if ("dashboard".equals(redirect)) {
-            response.sendRedirect(request.getContextPath() + "/user-dashboard.jsp");
-        } else {
-            response.sendRedirect(request.getContextPath() + "/my-complaints.jsp");
-        }
+        response.sendRedirect(request.getContextPath() + targetPage);
     }
 }

@@ -1,198 +1,360 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="java.sql.*" %>
+<%@ page import="java.sql.*, java.util.*" %>
 <%@ page import="com.campuscare.db.DBConnection" %>
+<%@ include file="includes/helpers.jspf" %>
 <%
-    int resolvedCount = 0, totalIssues = 0, pendingCount = 0, inProgressCount = 0, registeredUsers = 0;
+    int resolvedCount = 0, totalIssues = 0, pendingCount = 0, assignedCount = 0, inProgressCount = 0, registeredUsers = 0, activeTechs = 0;
+    Map<String, Integer> catCounts = new LinkedHashMap<>();
+    catCounts.put("IT & Network", 0);
+    catCounts.put("Electrical", 0);
+    catCounts.put("Plumbing", 0);
+    catCounts.put("Infrastructure", 0);
+    catCounts.put("Cleanliness", 0);
+    catCounts.put("Other", 0);
+    List<String[]> recentPublic = new ArrayList<>();
+
     try (Connection conn = DBConnection.getConnection()) {
         if (conn != null) {
             Statement st = conn.createStatement();
-            ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM issues WHERE status = 'Resolved'");
-            if (rs.next()) resolvedCount = rs.getInt(1);
-            rs = st.executeQuery("SELECT COUNT(*) FROM issues");
-            if (rs.next()) totalIssues = rs.getInt(1);
-            rs = st.executeQuery("SELECT COUNT(*) FROM issues WHERE status = 'Pending'");
-            if (rs.next()) pendingCount = rs.getInt(1);
-            rs = st.executeQuery("SELECT COUNT(*) FROM issues WHERE status = 'In Progress'");
-            if (rs.next()) inProgressCount = rs.getInt(1);
+            ResultSet rs = st.executeQuery("SELECT status, COUNT(*) as cnt FROM issues GROUP BY status");
+            while (rs.next()) {
+                String s = rs.getString("status");
+                int c = rs.getInt("cnt");
+                totalIssues += c;
+                if ("Resolved".equals(s)) resolvedCount += c;
+                else if ("Pending".equals(s)) pendingCount += c;
+                else if ("Assigned".equals(s)) assignedCount += c;
+                else if ("In Progress".equals(s)) inProgressCount += c;
+            }
             rs = st.executeQuery("SELECT COUNT(*) FROM users WHERE role = 'user'");
             if (rs.next()) registeredUsers = rs.getInt(1);
+
+            rs = st.executeQuery("SELECT COUNT(*) FROM technicians WHERE active = 1");
+            if (rs.next()) activeTechs = rs.getInt(1);
+
+            rs = st.executeQuery("SELECT category, COUNT(*) as cnt FROM issues GROUP BY category");
+            while (rs.next()) {
+                catCounts.put(rs.getString("category"), rs.getInt("cnt"));
+            }
+
+            rs = st.executeQuery(
+                "SELECT id, title, category, location, status, updated_at FROM issues ORDER BY updated_at DESC LIMIT 4");
+            while (rs.next()) {
+                recentPublic.add(new String[]{
+                    String.format("#%04d", rs.getInt("id")),
+                    rs.getString("title"),
+                    rs.getString("category"),
+                    rs.getString("location"),
+                    rs.getString("status"),
+                    ccDateStr(rs.getTimestamp("updated_at"))
+                });
+            }
         }
     } catch (Exception e) { e.printStackTrace(); }
+
+    int activeQueue = pendingCount + assignedCount + inProgressCount;
+    int resolutionRate = totalIssues > 0 ? Math.round((resolvedCount * 100.0f) / totalIssues) : 0;
+    String ctx = request.getContextPath();
 %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CampusCare – Smart Campus Issue Reporting</title>
-    <meta name="description" content="CampusCare connects students and staff with facility teams. Report campus issues, track status in real time.">
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <jsp:include page="includes/head-assets.jsp"/>
+    <title>CampusCare — Smart Campus Issue Reporting &amp; Facility Management</title>
+    <meta name="description" content="CampusCare streamlines campus facility issue reporting, technician dispatch, and resolution tracking for students, faculty, and administrators.">
 </head>
-<body class="index-page">
+<body>
 
-<header class="site-header">
-    <div class="site-header-inner">
-        <a href="index.jsp" class="site-brand">
-            <span class="site-brand-icon"><i class="fas fa-leaf"></i></span>
-            CampusCare
+<header class="cc-public-header">
+    <div class="cc-public-header-inner">
+        <a href="<%= ctx %>/index.jsp" style="display:flex;align-items:center;gap:0.75rem;text-decoration:none;">
+            <span class="cc-brand-mark"><i class="fas fa-university"></i></span>
+            <span class="cc-brand-text">
+                <strong>CampusCare</strong>
+                <span>Facility &amp; Grievance Portal</span>
+            </span>
         </a>
-        <ul class="site-nav">
-            <% if (session.getAttribute("userId") != null) { %>
-                <% if ("admin".equals(session.getAttribute("userRole"))) { %>
-                    <li><a href="admin-dashboard.jsp">Dashboard</a></li>
+
+        <nav aria-label="Public Navigation">
+            <ul class="cc-public-nav">
+                <li class="cc-public-nav-hide-sm"><a href="#overview" class="cc-public-nav-link">Overview</a></li>
+                <li class="cc-public-nav-hide-sm"><a href="#categories" class="cc-public-nav-link">Categories</a></li>
+                <li class="cc-public-nav-hide-sm"><a href="#workflow" class="cc-public-nav-link">Workflow</a></li>
+                <li class="cc-public-nav-hide-sm"><a href="#walkthrough" class="cc-public-nav-link">Walkthrough</a></li>
+                <% if (session.getAttribute("userId") != null) { %>
+                    <li>
+                        <a href="<%= ctx %>/<%= "admin".equals(session.getAttribute("userRole")) ? "admin-dashboard.jsp" : "user-dashboard.jsp" %>" class="cc-btn cc-btn-primary cc-btn-sm">
+                            <i class="fas fa-th-large"></i> Dashboard
+                        </a>
+                    </li>
+                    <li><a href="<%= ctx %>/LogoutServlet" class="cc-btn cc-btn-outline cc-btn-sm">Sign Out</a></li>
                 <% } else { %>
-                    <li><a href="user-dashboard.jsp">Dashboard</a></li>
+                    <li><a href="<%= ctx %>/login.jsp" class="cc-btn cc-btn-ghost cc-btn-sm">Sign In</a></li>
+                    <li><a href="<%= ctx %>/register.jsp" class="cc-btn cc-btn-primary cc-btn-sm">Get Started</a></li>
                 <% } %>
-                <li><a href="LogoutServlet">Logout</a></li>
-            <% } else { %>
-                <li><a href="login.jsp">Login</a></li>
-                <li><a href="register.jsp" class="btn btn-nav">Get Started</a></li>
-            <% } %>
-        </ul>
+            </ul>
+        </nav>
     </div>
 </header>
 
-<section class="landing-hero">
-    <div class="landing-hero-inner">
+<main>
+    <!-- Hero + Live Bento Grid Overview -->
+    <section id="overview" class="cc-public-section">
+        <div class="cc-bento">
+            <!-- Hero Intro Card -->
+            <div class="cc-card cc-span-7" style="padding:2.25rem;justify-content:space-between;">
+                <div>
+                    <span class="cc-eyebrow">
+                        <i class="fas fa-shield-halved"></i> Institutional Campus Operations Platform
+                    </span>
+                    <h1 class="cc-hero-title">
+                        Transparent campus maintenance, <span>built for accountability</span>
+                    </h1>
+                    <p style="font-size:1rem;color:var(--cc-text-secondary);max-width:560px;margin-bottom:1.75rem;">
+                        CampusCare connects students, faculty members, and facility administrators in one unified workflow—from photo-backed reporting and technician dispatch to real-time resolution tracking.
+                    </p>
+                    <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                        <% if (session.getAttribute("userId") != null) { %>
+                            <a href="<%= ctx %>/<%= "admin".equals(session.getAttribute("userRole")) ? "admin-dashboard.jsp" : "report-issue.jsp" %>" class="cc-btn cc-btn-primary cc-btn-lg">
+                                <i class="fas fa-arrow-right"></i>
+                                <%= "admin".equals(session.getAttribute("userRole")) ? "Open Command Center" : "Submit New Complaint" %>
+                            </a>
+                        <% } else { %>
+                            <a href="<%= ctx %>/register.jsp" class="cc-btn cc-btn-primary cc-btn-lg">
+                                <i class="fas fa-user-plus"></i> Create Campus Account
+                            </a>
+                            <a href="<%= ctx %>/login.jsp" class="cc-btn cc-btn-outline cc-btn-lg">
+                                <i class="fas fa-sign-in-alt"></i> Sign In to Portal
+                            </a>
+                        <% } %>
+                    </div>
+                </div>
+
+                <div style="margin-top:2rem;padding-top:1.25rem;border-top:1px solid var(--cc-border);display:flex;gap:1.5rem;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;color:var(--cc-text-secondary);">
+                        <i class="fas fa-check-circle" style="color:var(--cc-success);"></i> Role-based Student, Faculty &amp; Admin portals
+                    </div>
+                    <div style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;color:var(--cc-text-secondary);">
+                        <i class="fas fa-check-circle" style="color:var(--cc-success);"></i> Photo evidence &amp; technician dispatch
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Platform Bento Telemetry -->
+            <div class="cc-span-5" style="display:flex;flex-direction:column;gap:1rem;">
+                <div class="cc-card cc-card-hero" style="padding:1.5rem;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.875rem;">
+                        <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#A7C7E7;">
+                            Live Database Telemetry
+                        </span>
+                        <span class="cc-tag" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border-color:rgba(255,255,255,0.2);">
+                            <i class="fas fa-database"></i> Real-time
+                        </span>
+                    </div>
+                    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin-bottom:0.75rem;">
+                        <div>
+                            <div class="cc-display cc-tabular" style="font-size:2.25rem;font-weight:800;color:#FFFFFF;"><%= resolutionRate %>%</div>
+                            <div style="font-size:0.8125rem;color:rgba(255,255,255,0.8);">Overall Resolution Rate</div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div class="cc-display cc-tabular" style="font-size:1.5rem;font-weight:700;color:#FFFFFF;"><%= resolvedCount %> / <%= totalIssues %></div>
+                            <div style="font-size:0.75rem;color:rgba(255,255,255,0.75);">Tickets Resolved</div>
+                        </div>
+                    </div>
+                    <div class="cc-progress-track" style="background:rgba(255,255,255,0.16);border-color:transparent;">
+                        <div class="cc-progress-fill success" style="width:<%= resolutionRate %>%;"></div>
+                    </div>
+                </div>
+
+                <div class="cc-kpi-row" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+                    <div class="cc-kpi-card">
+                        <div class="cc-kpi-top">
+                            <span class="cc-kpi-label">Active Queue</span>
+                            <span class="cc-kpi-icon amber"><i class="fas fa-clock"></i></span>
+                        </div>
+                        <div class="cc-kpi-val"><%= activeQueue %></div>
+                        <div class="cc-kpi-foot"><%= pendingCount %> pending • <%= inProgressCount %> active</div>
+                    </div>
+                    <div class="cc-kpi-card">
+                        <div class="cc-kpi-top">
+                            <span class="cc-kpi-label">Campus Users</span>
+                            <span class="cc-kpi-icon blue"><i class="fas fa-users"></i></span>
+                        </div>
+                        <div class="cc-kpi-val"><%= registeredUsers %></div>
+                        <div class="cc-kpi-foot"><%= activeTechs %> active technicians</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bento Grid: Categories & Recent Campus Activity -->
+    <section id="categories" class="cc-public-section" style="padding-top:0.5rem;">
+        <div class="cc-bento">
+            <!-- Category Breakdown Bento -->
+            <div class="cc-card cc-span-7">
+                <div class="cc-card-header">
+                    <div>
+                        <div class="cc-card-title"><i class="fas fa-layer-group"></i> Supported Maintenance Domains</div>
+                        <div class="cc-card-subtitle">Live issue counts across campus facility categories</div>
+                    </div>
+                </div>
+                <div class="cc-card-body">
+                    <div class="cc-kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+                        <%
+                            String[][] catMeta = {
+                                {"IT & Network", "fa-wifi", "blue"},
+                                {"Electrical", "fa-bolt", "amber"},
+                                {"Plumbing", "fa-faucet-drip", "navy"},
+                                {"Infrastructure", "fa-building", "progress"},
+                                {"Cleanliness", "fa-broom", "green"},
+                                {"Other", "fa-toolbox", "navy"}
+                            };
+                            for (String[] cm : catMeta) {
+                                int cVal = catCounts.getOrDefault(cm[0], 0);
+                        %>
+                        <div class="cc-detail-box" style="display:flex;align-items:center;gap:0.75rem;">
+                            <span class="cc-kpi-icon <%= cm[2] %>" style="width:36px;height:36px;font-size:0.875rem;">
+                                <i class="fas <%= cm[1] %>"></i>
+                            </span>
+                            <div style="min-width:0;">
+                                <strong style="display:block;font-size:0.8125rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><%= ccEsc(cm[0]) %></strong>
+                                <span style="text-transform:none;letter-spacing:0;margin:0;"><%= cVal %> reported</span>
+                            </div>
+                        </div>
+                        <% } %>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Public Status Feed -->
+            <div class="cc-card cc-span-5">
+                <div class="cc-card-header">
+                    <div>
+                        <div class="cc-card-title"><i class="fas fa-stream"></i> Recent Campus Activity</div>
+                        <div class="cc-card-subtitle">Latest ticket status updates</div>
+                    </div>
+                </div>
+                <div class="cc-card-body" style="padding:0.5rem 1.25rem;">
+                    <% if (recentPublic.isEmpty()) { %>
+                        <div class="cc-empty" style="padding:2rem 1rem;">
+                            <p style="margin:0;">No issues logged yet.</p>
+                        </div>
+                    <% } else {
+                        for (String[] row : recentPublic) { %>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.75rem 0;border-bottom:1px solid var(--cc-border);">
+                            <div style="min-width:0;">
+                                <div style="font-size:0.8125rem;font-weight:600;color:var(--cc-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <span class="cc-mono" style="color:var(--cc-text-secondary);margin-right:0.35rem;"><%= ccEsc(row[0]) %></span>
+                                    <%= ccEsc(row[1]) %>
+                                </div>
+                                <div style="font-size:0.75rem;color:var(--cc-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                    <i class="fas fa-map-marker-alt"></i> <%= ccEsc(row[3]) %>
+                                </div>
+                            </div>
+                            <span class="cc-badge <%= ccStatusClass(row[4]) %>"><span class="cc-badge-dot"></span><%= ccEsc(row[4]) %></span>
+                        </div>
+                    <%  }
+                       } %>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Role Capabilities & Workflow Bento -->
+    <section id="workflow" class="cc-public-section" style="padding-top:0.5rem;">
+        <div class="cc-bento">
+            <div class="cc-card cc-card-hover cc-span-4">
+                <div class="cc-card-body">
+                    <span class="cc-kpi-icon blue" style="margin-bottom:0.875rem;"><i class="fas fa-user-graduate"></i></span>
+                    <h3 style="font-size:1.05rem;margin-bottom:0.4rem;">Students &amp; Faculty</h3>
+                    <p style="font-size:0.875rem;color:var(--cc-text-secondary);margin-bottom:1rem;">
+                        Submit classroom, lab, hostel, or campus complaints with photo evidence and monitor every lifecycle update in real time.
+                    </p>
+                    <span class="cc-tag cc-tag-blue">Report • Track • Rate</span>
+                </div>
+            </div>
+
+            <div class="cc-card cc-card-hover cc-span-4">
+                <div class="cc-card-body">
+                    <span class="cc-kpi-icon navy" style="margin-bottom:0.875rem;"><i class="fas fa-user-shield"></i></span>
+                    <h3 style="font-size:1.05rem;margin-bottom:0.4rem;">Facility Administrators</h3>
+                    <p style="font-size:0.875rem;color:var(--cc-text-secondary);margin-bottom:1rem;">
+                        Analyze category and department trends, filter pending requests, dispatch trade technicians, and govern campus accounts.
+                    </p>
+                    <span class="cc-tag cc-tag-navy">Triage • Dispatch • Analyze</span>
+                </div>
+            </div>
+
+            <div class="cc-card cc-card-hover cc-span-4">
+                <div class="cc-card-body">
+                    <span class="cc-kpi-icon green" style="margin-bottom:0.875rem;"><i class="fas fa-hard-hat"></i></span>
+                    <h3 style="font-size:1.05rem;margin-bottom:0.4rem;">Maintenance Operations</h3>
+                    <p style="font-size:0.875rem;color:var(--cc-text-secondary);margin-bottom:1rem;">
+                        Auto-matched technicians by trade category receive location details, issue photos, and structured resolution tracking.
+                    </p>
+                    <span class="cc-tag cc-tag-green">Specialist Roster • Feedback</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Video Walkthrough Bento Card -->
+    <section id="walkthrough" class="cc-public-section" style="padding-top:0.5rem;">
+        <div class="cc-card">
+            <div class="cc-card-header">
+                <div>
+                    <div class="cc-card-title"><i class="fas fa-circle-play"></i> System Walkthrough</div>
+                    <div class="cc-card-subtitle">See the complete issue reporting and administrative dispatch lifecycle</div>
+                </div>
+                <a href="<%= ctx %>/register.jsp" class="cc-btn cc-btn-tonal cc-btn-sm">Try CampusCare</a>
+            </div>
+            <div class="cc-card-body">
+                <div class="cc-video-frame" style="max-width:880px;margin:0 auto;">
+                    <video id="tutorialVideo" width="100%" preload="none" poster="<%= ctx %>/images/video-thumbnail.jpg" style="display:block;width:100%;">
+                        <source src="<%= ctx %>/videos/tutorial.mp4" type="video/mp4">
+                        Your browser does not support HTML5 video playback.
+                    </video>
+                    <div id="videoOverlay" class="cc-video-overlay" onclick="playTutorialVideo()" role="button" tabindex="0" aria-label="Play walkthrough video">
+                        <div class="cc-play-btn"><i class="fas fa-play"></i></div>
+                        <span style="color:#FFFFFF;font-size:0.875rem;font-weight:600;background:rgba(16,42,71,0.72);padding:0.3rem 0.85rem;border-radius:999px;">
+                            Watch Platform Walkthrough
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<footer class="cc-public-footer">
+    <div style="max-width:1240px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;">
         <div>
-            <div class="landing-badge"><i class="fas fa-leaf"></i> Smart Campus Issue Platform</div>
-            <h1>Report Campus Issues <span>Professionally</span></h1>
-            <p>CampusCare connects students and staff with facility teams. Submit issues with photos, track status in real time, and keep your campus safe and functional.</p>
-            <div class="landing-actions">
-                <a href="register.jsp" class="btn btn-primary"><i class="fas fa-user-plus"></i> Create Free Account</a>
-                <a href="login.jsp" class="btn btn-outline" style="color:white;border-color:rgba(255,255,255,.4);">
-                    <i class="fas fa-sign-in-alt"></i> Sign In
-                </a>
-            </div>
+            <strong style="color:var(--cc-navy);">CampusCare</strong> — Smart Campus Issue Reporting &amp; Facility Management
         </div>
-        <div class="landing-hero-card">
-            <h3><i class="fas fa-chart-line" style="color:var(--brand-primary);margin-right:.5rem;"></i> Live Platform Statistics</h3>
-            <p style="font-size:.85rem;color:var(--text-secondary);margin-bottom:1.25rem;">Real-time counts from the campus database</p>
-            <div class="landing-stat-row">
-                <div class="landing-stat"><div class="num"><%= resolvedCount %></div><div class="lbl">Issues Resolved</div></div>
-                <div class="landing-stat"><div class="num"><%= totalIssues %></div><div class="lbl">Total Reported</div></div>
-                <div class="landing-stat"><div class="num"><%= pendingCount %></div><div class="lbl">Pending</div></div>
-                <div class="landing-stat"><div class="num"><%= inProgressCount %></div><div class="lbl">In Progress</div></div>
-            </div>
-            <div class="landing-stat-row" style="margin-top:1rem;">
-                <div class="landing-stat" style="grid-column:span 2;">
-                    <div class="num"><%= registeredUsers %></div>
-                    <div class="lbl">Registered Campus Users</div>
-                </div>
-            </div>
-        </div>
+        <div>University Operations Suite &copy; 2026</div>
     </div>
-</section>
-
-<section class="section section-alt" style="background:var(--bg-body); border-top:1px solid var(--border-color);">
-    <div class="section-header">
-        <span class="section-tag">Tutorial</span>
-        <h2>See How CampusCare Works</h2>
-        <p>A quick 1-minute walkthrough of reporting and resolving issues.</p>
-    </div>
-    <div style="max-width:800px; margin: 0 auto; text-align:center; padding: 0 1rem;">
-        <style>
-            .video-wrapper { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.1); background: #000; }
-            .video-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.2); cursor: pointer; transition: all 0.3s ease; }
-            .video-overlay:hover { background: rgba(0,0,0,0.1); }
-            .play-btn-custom { width: 80px; height: 80px; background: var(--brand-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 25px rgba(22,163,74,0.4); color: white; font-size: 2.2rem; padding-left: 6px; transition: transform 0.3s ease; }
-            .video-overlay:hover .play-btn-custom { transform: scale(1.1); background: var(--brand-dark); }
-        </style>
-        <div class="video-wrapper">
-            <video id="tutorialVideo" width="100%" preload="none" poster="${pageContext.request.contextPath}/images/video-thumbnail.jpg" style="display:block; width:100%;">
-                <source src="${pageContext.request.contextPath}/videos/tutorial.mp4" type="video/mp4">
-                Your browser does not support the video tag.
-            </video>
-            <div id="videoOverlay" class="video-overlay" onclick="playTutorialVideo()">
-                <div class="play-btn-custom">
-                    <i class="fas fa-play"></i>
-                </div>
-            </div>
-        </div>
-        <script>
-            function playTutorialVideo() {
-                var video = document.getElementById('tutorialVideo');
-                var overlay = document.getElementById('videoOverlay');
-                video.controls = true;
-                video.play();
-                overlay.style.display = 'none';
-            }
-        </script>
-    </div>
-</section>
-
-<section class="section">
-    <div class="section-header">
-        <span class="section-tag">Features</span>
-        <h2>Built for Modern Campuses</h2>
-        <p>Everything you need to report, manage, and resolve facility issues in one professional portal.</p>
-    </div>
-    <div class="features-grid">
-        <div class="feature-card">
-            <div class="feature-icon green"><i class="fas fa-clipboard-list"></i></div>
-            <h3>Easy Issue Reporting</h3>
-            <p>Submit issues with description, location, and photo evidence in under a minute.</p>
-        </div>
-        <div class="feature-card">
-            <div class="feature-icon teal"><i class="fas fa-bell"></i></div>
-            <h3>Real-Time Tracking</h3>
-            <p>Monitor status from Pending through In Progress to Resolved with clear indicators.</p>
-        </div>
-        <div class="feature-card">
-            <div class="feature-icon blue"><i class="fas fa-user-shield"></i></div>
-            <h3>Admin Console</h3>
-            <p>Administrators review requests, update status, and add official resolution notes.</p>
-        </div>
-        <div class="feature-card">
-            <div class="feature-icon amber"><i class="fas fa-camera"></i></div>
-            <h3>Photo Evidence</h3>
-            <p>Attach images so teams understand the problem before dispatching help.</p>
-        </div>
-        <div class="feature-card">
-            <div class="feature-icon purple"><i class="fas fa-hard-hat"></i></div>
-            <h3>Technician Assignment</h3>
-            <p>Admins can auto-assign qualified technicians to issues by category with one click.</p>
-        </div>
-        <div class="feature-card">
-            <div class="feature-icon teal"><i class="fas fa-chart-pie"></i></div>
-            <h3>Issue Analytics</h3>
-            <p>View totals, pending, in-progress, and resolved counts at a glance.</p>
-        </div>
-    </div>
-</section>
-
-<section class="section section-alt" style="background:var(--bg-body);">
-    <div class="section-header">
-        <span class="section-tag">How It Works</span>
-        <h2>Three Simple Steps</h2>
-        <p>From registration to resolution — a clear workflow everyone can follow.</p>
-    </div>
-    <div class="steps-row">
-        <div class="step-card">
-            <div class="step-num">1</div>
-            <i class="fas fa-user-plus" style="font-size:2rem;color:var(--text-muted);margin-bottom:1rem;display:block;"></i>
-            <h3>Register</h3>
-            <p>Create your account with your college email and department.</p>
-        </div>
-        <div class="step-card">
-            <div class="step-num">2</div>
-            <i class="fas fa-edit" style="font-size:2rem;color:var(--text-muted);margin-bottom:1rem;display:block;"></i>
-            <h3>Report</h3>
-            <p>Describe the issue, set location and category, and attach a photo.</p>
-        </div>
-        <div class="step-card">
-            <div class="step-num">3</div>
-            <i class="fas fa-tasks" style="font-size:2rem;color:var(--text-muted);margin-bottom:1rem;display:block;"></i>
-            <h3>Track</h3>
-            <p>Follow progress and read admin responses until the issue is resolved.</p>
-        </div>
-    </div>
-</section>
-
-<footer class="site-footer">
-    <p><strong>CampusCare</strong> – Smart Issue Reporting System &nbsp;|&nbsp; MCA Project &copy; 2026</p>
 </footer>
 
+<script>
+function playTutorialVideo() {
+    var video = document.getElementById('tutorialVideo');
+    var overlay = document.getElementById('videoOverlay');
+    if (video && overlay) {
+        video.controls = true;
+        video.play();
+        overlay.style.display = 'none';
+    }
+}
+var vidOverlay = document.getElementById('videoOverlay');
+if (vidOverlay) {
+    vidOverlay.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            playTutorialVideo();
+        }
+    });
+}
+</script>
 </body>
 </html>

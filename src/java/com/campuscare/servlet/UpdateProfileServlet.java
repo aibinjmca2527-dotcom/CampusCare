@@ -1,11 +1,14 @@
 package com.campuscare.servlet;
 
 import com.campuscare.db.DBConnection;
+import com.campuscare.util.ImageValidationUtil;
+import com.campuscare.util.PasswordUtil;
 import com.campuscare.util.UploadUtil;
 import java.io.File;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.UUID;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.MultipartConfig;
@@ -24,11 +27,10 @@ public class UpdateProfileServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        // MUST set encoding before getParameter() on multipart forms
         request.setCharacterEncoding("UTF-8");
 
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userId") == null) {
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userId") == null) {
             response.sendRedirect(request.getContextPath() + "/login.jsp");
             return;
         }
@@ -41,16 +43,16 @@ public class UpdateProfileServlet extends HttpServlet {
         String newPassword = request.getParameter("newPassword");
         String confirmPassword = request.getParameter("confirmPassword");
 
-        if (fullName == null || fullName.trim().isEmpty()) {
-            session.setAttribute("profileError", "Full name is required.");
+        if (fullName == null || fullName.trim().isEmpty() || !fullName.trim().matches("^[a-zA-Z\\s]{2,50}$")) {
+            session.setAttribute("profileError", "Full name must contain only letters and spaces (2–50 characters).");
             response.sendRedirect(request.getContextPath() + redirectPage);
             return;
         }
 
         if (newPassword != null && !newPassword.isEmpty()) {
-            if (!isPasswordStrong(newPassword)) {
+            if (!PasswordUtil.isStrong(newPassword)) {
                 session.setAttribute("profileError",
-                    "Password must be at least 6 characters and include at least one uppercase letter and one digit.");
+                        "Password must be 6–128 characters and include at least one uppercase letter and one digit.");
                 response.sendRedirect(request.getContextPath() + redirectPage);
                 return;
             }
@@ -66,13 +68,9 @@ public class UpdateProfileServlet extends HttpServlet {
         if (photoPart != null && photoPart.getSize() > 0) {
             String submitted = photoPart.getSubmittedFileName();
             if (submitted != null && !submitted.trim().isEmpty()) {
-                String ext = "";
-                int dot = submitted.lastIndexOf('.');
-                if (dot >= 0) {
-                    ext = submitted.substring(dot).toLowerCase();
-                }
-                if (!".jpg".equals(ext) && !".jpeg".equals(ext) && !".png".equals(ext)) {
-                    session.setAttribute("profileError", "Profile photo must be JPG or PNG.");
+                String ext = ImageValidationUtil.extractSafeImageExtension(photoPart);
+                if (ext == null) {
+                    session.setAttribute("profileError", "Profile photo must be a valid JPG or PNG image.");
                     response.sendRedirect(request.getContextPath() + redirectPage);
                     return;
                 }
@@ -83,6 +81,16 @@ public class UpdateProfileServlet extends HttpServlet {
         }
 
         try (Connection conn = DBConnection.getConnection()) {
+            try (PreparedStatement banCheck = conn.prepareStatement("SELECT is_banned FROM users WHERE id = ?")) {
+                banCheck.setInt(1, userId);
+                ResultSet brs = banCheck.executeQuery();
+                if (brs.next() && brs.getInt("is_banned") == 1) {
+                    session.invalidate();
+                    response.sendRedirect(request.getContextPath() + "/login.jsp");
+                    return;
+                }
+            }
+
             String sql;
             if (newPassword != null && !newPassword.isEmpty()) {
                 sql = "UPDATE users SET full_name = ?, password = ?, profile_image = ? WHERE id = ?";
@@ -93,7 +101,7 @@ public class UpdateProfileServlet extends HttpServlet {
             PreparedStatement pst = conn.prepareStatement(sql);
             pst.setString(1, fullName.trim());
             if (newPassword != null && !newPassword.isEmpty()) {
-                pst.setString(2, newPassword);
+                pst.setString(2, PasswordUtil.hash(newPassword));
                 pst.setString(3, profileImage);
                 pst.setInt(4, userId);
             } else {
@@ -107,20 +115,9 @@ public class UpdateProfileServlet extends HttpServlet {
             session.setAttribute("profileSuccess", "Profile updated successfully.");
         } catch (Exception e) {
             e.printStackTrace();
-            session.setAttribute("profileError", "Update failed: " + e.getMessage());
+            session.setAttribute("profileError", "Unable to update profile right now.");
         }
 
         response.sendRedirect(request.getContextPath() + redirectPage);
-    }
-
-    /** Returns true if password has ≥6 chars, ≥1 uppercase letter, ≥1 digit. */
-    private boolean isPasswordStrong(String password) {
-        if (password == null || password.length() < 6) return false;
-        boolean hasUpper = false, hasDigit = false;
-        for (char c : password.toCharArray()) {
-            if (Character.isUpperCase(c)) hasUpper = true;
-            if (Character.isDigit(c))     hasDigit = true;
-        }
-        return hasUpper && hasDigit;
     }
 }

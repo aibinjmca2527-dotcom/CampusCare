@@ -4,6 +4,7 @@ import com.campuscare.db.DBConnection;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -18,8 +19,8 @@ public class DeleteUserServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        HttpSession session = request.getSession();
-        if (session.getAttribute("userId") == null || !"admin".equals(session.getAttribute("userRole"))) {
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userId") == null || !"admin".equals(session.getAttribute("userRole"))) {
             response.sendRedirect(request.getContextPath() + "/login.jsp");
             return;
         }
@@ -34,7 +35,7 @@ public class DeleteUserServlet extends HttpServlet {
         }
 
         try {
-            int targetUserId = Integer.parseInt(userIdStr);
+            int targetUserId = Integer.parseInt(userIdStr.trim());
 
             if (targetUserId == adminId) {
                 session.setAttribute("errorMsg", "You cannot delete your own admin account.");
@@ -45,7 +46,7 @@ public class DeleteUserServlet extends HttpServlet {
             try (Connection conn = DBConnection.getConnection()) {
                 PreparedStatement check = conn.prepareStatement("SELECT role FROM users WHERE id = ?");
                 check.setInt(1, targetUserId);
-                var rs = check.executeQuery();
+                ResultSet rs = check.executeQuery();
 
                 if (!rs.next()) {
                     session.setAttribute("errorMsg", "User not found.");
@@ -73,7 +74,7 @@ public class DeleteUserServlet extends HttpServlet {
             session.setAttribute("errorMsg", "Invalid user ID.");
         } catch (Exception e) {
             e.printStackTrace();
-            session.setAttribute("errorMsg", "Server error: " + e.getMessage());
+            session.setAttribute("errorMsg", "Unable to delete user right now.");
         }
 
         response.sendRedirect(request.getContextPath() + "/admin-users.jsp");

@@ -1,69 +1,89 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib uri="http://java.sun.com/jsp/jstl/core" prefix="c" %>
+<%
+    String ctx = request.getContextPath();
+%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forgot Password – CampusCare</title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <jsp:include page="includes/head-assets.jsp"/>
+    <title>Reset Password — CampusCare</title>
 </head>
-<body class="auth-body">
+<body>
+<div class="cc-auth-shell">
+    <aside class="cc-auth-aside">
+        <div>
+            <a href="<%= ctx %>/index.jsp" style="display:inline-flex;align-items:center;gap:0.75rem;color:#FFFFFF;text-decoration:none;margin-bottom:2.5rem;">
+                <span class="cc-brand-mark" style="background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.2);">
+                    <i class="fas fa-university"></i>
+                </span>
+                <span class="cc-brand-text">
+                    <strong style="color:#FFFFFF;">CampusCare</strong>
+                    <span style="color:rgba(255,255,255,0.72);">Account Recovery</span>
+                </span>
+            </a>
+            <h2>Automated credential recovery</h2>
+            <p>Request a temporary password dispatched to your registered campus email address via SMTP.</p>
+        </div>
+        <div style="font-size:0.775rem;color:rgba(255,255,255,0.65);">
+            Change your temporary password anytime under Profile Settings.
+        </div>
+    </aside>
 
-<div class="auth-layout">
-    <a href="index.jsp" class="auth-logo">
-        <span class="auth-logo-icon"><i class="fas fa-leaf"></i></span>
-        CampusCare
-    </a>
+    <main class="cc-auth-main">
+        <div style="width:100%;max-width:440px;margin-bottom:1.25rem;display:flex;align-items:center;justify-content:space-between;">
+            <a href="<%= ctx %>/login.jsp" class="cc-btn cc-btn-ghost cc-btn-sm">
+                <i class="fas fa-arrow-left"></i> Back to Sign In
+            </a>
+            <span class="cc-tag cc-tag-navy"><i class="fas fa-envelope"></i> Password Recovery</span>
+        </div>
 
-    <div class="auth-card-center">
-        <h3>Forgot Password</h3>
-        <p class="subtitle">Enter your registered email. We will send a new password.</p>
+        <div class="cc-auth-card">
+            <div style="margin-bottom:1.35rem;">
+                <h1 style="font-size:1.375rem;font-weight:700;margin-bottom:0.35rem;">Forgot Password</h1>
+                <p style="font-size:0.875rem;color:var(--cc-text-secondary);">Enter your registered email to receive a new temporary password.</p>
+            </div>
 
-        <c:if test="${not empty error}">
-            <div class="alert alert-error"><i class="fas fa-exclamation-circle"></i> <c:out value="${error}"/></div>
-            <c:if test="${error == 'Password reset email is not configured. Contact your administrator.'}">
-                <div class="alert alert-info" style="margin-top: 0.75rem; text-align: left; font-size: 0.85rem;">
-                    <strong>Setup (one time):</strong>
-                    <ol style="margin: 0.5rem 0 0 1.1rem; padding: 0;">
-                        <li>Copy <code>WEB-INF/email.properties.example</code> to <code>WEB-INF/email.properties</code></li>
-                        <li>Set your Gmail, App Password, and <code>mail.enabled=true</code></li>
-                        <li>Clean and Build, then redeploy. See <code>WEB-INF/EMAIL_SETUP.txt</code> in the project.</li>
-                    </ol>
+            <c:if test="${not empty error}">
+                <div class="cc-alert cc-alert-error" role="alert">
+                    <i class="fas fa-circle-exclamation"></i>
+                    <div><c:out value="${error}"/></div>
                 </div>
             </c:if>
-        </c:if>
-        <c:if test="${not empty success}">
-            <div class="alert alert-success"><i class="fas fa-check-circle"></i> <c:out value="${success}"/></div>
-        </c:if>
+            <c:if test="${not empty success}">
+                <div class="cc-alert cc-alert-success" role="status">
+                    <i class="fas fa-circle-check"></i>
+                    <div><c:out value="${success}"/></div>
+                </div>
+            </c:if>
 
-        <form id="resetForm" action="${pageContext.request.contextPath}/ForgotPasswordServlet" method="post" onsubmit="return handleSubmit()">
-            <div class="form-group">
-                <label class="form-label">Registered Email</label>
-                <input type="email" name="email" class="form-control" placeholder="you@college.com" required autocomplete="email">
-            </div>
-            <button type="submit" id="resetBtn" class="btn btn-primary" style="width: 100%; padding: 0.85rem;">
-                <i class="fas fa-envelope"></i> Send New Password
-            </button>
-        </form>
+            <form id="resetForm" action="<%= ctx %>/ForgotPasswordServlet" method="post" onsubmit="return handleResetSubmit()">
+                <div class="cc-field">
+                    <label for="resetEmail" class="cc-label">Registered Email Address <span class="cc-req">*</span></label>
+                    <div class="cc-input-wrap cc-input-icon-left">
+                        <i class="fas fa-envelope cc-input-prefix-icon"></i>
+                        <input type="email" name="email" id="resetEmail" class="cc-input" placeholder="you@college.edu" required autocomplete="email">
+                    </div>
+                </div>
 
-        <p class="auth-footer-text"><a href="login.jsp"><i class="fas fa-arrow-left"></i> Back to Sign In</a></p>
-    </div>
+                <button type="submit" id="resetBtn" class="cc-btn cc-btn-primary cc-btn-lg cc-btn-block">
+                    <i class="fas fa-paper-plane"></i> Send Temporary Password
+                </button>
+            </form>
 
-    <p class="auth-back-home"><a href="index.jsp"><i class="fas fa-arrow-left"></i> Back to Home</a></p>
+            <p style="text-align:center;margin-top:1.375rem;font-size:0.85rem;color:var(--cc-text-secondary);">
+                Remembered your password? <a href="<%= ctx %>/login.jsp" style="font-weight:600;">Sign in</a>
+            </p>
+        </div>
+    </main>
 </div>
 
 <script>
-function handleSubmit() {
+function handleResetSubmit() {
     var btn = document.getElementById('resetBtn');
-    if (btn.disabled) {
-        return false;
-    }
+    if (btn.disabled) return false;
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
-    btn.style.opacity = '0.75';
-    btn.style.cursor = 'not-allowed';
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending email...';
     return true;
 }
 </script>

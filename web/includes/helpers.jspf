@@ -1,0 +1,38 @@
+<%!
+    private static String ccEsc(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&#39;"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String ccStatusClass(String status) {
+        if ("Assigned".equals(status)) return "cc-status-assigned";
+        if ("In Progress".equals(status)) return "cc-status-progress";
+        if ("Resolved".equals(status)) return "cc-status-resolved";
+        if ("Rejected".equals(status)) return "cc-status-rejected";
+        return "cc-status-pending";
+    }
+
+    private static String ccDateStr(java.sql.Timestamp ts) {
+        if (ts == null) return "—";
+        String s = ts.toString();
+        return s.length() >= 10 ? s.substring(0, 10) : s;
+    }
+
+    private static String ccDateTimeStr(java.sql.Timestamp ts) {
+        if (ts == null) return "—";
+        String s = ts.toString();
+        return s.length() >= 16 ? s.substring(0, 16) : s;
+    }
+%>

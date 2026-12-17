@@ -32,18 +32,20 @@ public final class MailConfig {
         Properties props = new Properties();
         InputStream in = null;
         try {
-            String path = context.getRealPath("/WEB-INF/email.properties");
-            if (path != null) {
-                File file = new File(path);
-                if (file.isFile()) {
-                    in = new FileInputStream(file);
-                    props.load(in);
+            if (context != null) {
+                String path = context.getRealPath("/WEB-INF/email.properties");
+                if (path != null) {
+                    File file = new File(path);
+                    if (file.isFile()) {
+                        in = new FileInputStream(file);
+                        props.load(in);
+                    }
                 }
-            }
-            if (props.isEmpty()) {
-                in = context.getResourceAsStream("/WEB-INF/email.properties");
-                if (in != null) {
-                    props.load(in);
+                if (props.isEmpty()) {
+                    in = context.getResourceAsStream("/WEB-INF/email.properties");
+                    if (in != null) {
+                        props.load(in);
+                    }
                 }
             }
         } catch (IOException ignored) {
@@ -56,18 +58,46 @@ public final class MailConfig {
             }
         }
 
-        boolean enabled = Boolean.parseBoolean(props.getProperty("mail.enabled", "false"));
-        String host = props.getProperty("mail.smtp.host", "smtp.gmail.com");
-        int port = Integer.parseInt(props.getProperty("mail.smtp.port", "587"));
-        String username = props.getProperty("mail.smtp.username", "");
-        String password = props.getProperty("mail.smtp.password", "");
-        String from = props.getProperty("mail.from", username);
-        boolean startTls = Boolean.parseBoolean(props.getProperty("mail.smtp.starttls", "true"));
+        boolean enabled = Boolean.parseBoolean(resolve(props, "mail.enabled", "MAIL_ENABLED", "false"));
+        String host = resolve(props, "mail.smtp.host", "MAIL_SMTP_HOST", "smtp.gmail.com");
+        int port = parseIntSafe(resolve(props, "mail.smtp.port", "MAIL_SMTP_PORT", "587"), 587);
+        String username = resolve(props, "mail.smtp.username", "MAIL_SMTP_USERNAME", "");
+        String password = resolve(props, "mail.smtp.password", "MAIL_SMTP_PASSWORD", "");
+        if (host.toLowerCase().contains("gmail.com")) {
+            password = password.replaceAll("\\s+", "");
+        }
+        String from = resolve(props, "mail.from", "MAIL_FROM", username);
+        boolean startTls = Boolean.parseBoolean(resolve(props, "mail.smtp.starttls", "MAIL_SMTP_STARTTLS", "true"));
+
         return new MailConfig(enabled, host, port, username, password, from, startTls);
     }
 
+    private static String resolve(Properties props, String propKey, String envKey, String fallback) {
+        String envVal = System.getenv(envKey);
+        if (envVal != null && !envVal.trim().isEmpty()) {
+            return envVal.trim();
+        }
+        String propVal = props.getProperty(propKey);
+        if (propVal != null && !propVal.trim().isEmpty()) {
+            return propVal.trim();
+        }
+        return fallback;
+    }
+
+    private static int parseIntSafe(String val, int fallback) {
+        try {
+            return Integer.parseInt(val);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
     public boolean isEnabled() {
-        return enabled && host != null && !host.isEmpty() && from != null && !from.isEmpty();
+        return enabled
+                && host != null && !host.isEmpty()
+                && username != null && !username.isEmpty() && !"your_email@gmail.com".equalsIgnoreCase(username)
+                && password != null && !password.isEmpty() && !"your_app_password_here".equals(password)
+                && from != null && !from.isEmpty();
     }
 
     public String getHost() { return host; }

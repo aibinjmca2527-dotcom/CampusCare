@@ -11,13 +11,13 @@
 
 mail.enabled=false
 mail.smtp.host=smtp.gmail.com
-mail.smtp.port=587
-mail.smtp.starttls=true
+mail.smtp.port=465
+mail.smtp.starttls=false
 
 # Sender SMTP / Gmail address
 mail.smtp.username=your_email@gmail.com
 
-# SMTP App Password (e.g. 16-character Google App Password, NOT your personal password)
+# SMTP App Password (16-character Google App Password, NOT your personal password)
 mail.smtp.password=your_app_password_here
 
 # From header displayed to recipient

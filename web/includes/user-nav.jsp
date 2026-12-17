@@ -1,3 +1,7 @@
+<%@ page pageEncoding="UTF-8" %>
+<%@ page import="java.sql.*" %>
+<%@ page import="com.campuscare.db.DBConnection" %>
+<%@ include file="helpers.jspf" %>
 <%
     String navCtx = request.getContextPath();
     String navUri = request.getRequestURI();
@@ -5,76 +9,92 @@
     String navProfileImage = (String) session.getAttribute("profileImage");
     String navInitial = (navUserName == null || navUserName.isEmpty() || "null".equals(navUserName))
             ? "U" : navUserName.substring(0, 1).toUpperCase();
+
+    String navDepartment = "";
+    int navActiveCount = 0;
+    Object navUidObj = session.getAttribute("userId");
+    if (navUidObj instanceof Integer) {
+        int navUid = (Integer) navUidObj;
+        try (Connection navConn = DBConnection.getConnection()) {
+            PreparedStatement npst = navConn.prepareStatement("SELECT department FROM users WHERE id = ?");
+            npst.setInt(1, navUid);
+            ResultSet nrs = npst.executeQuery();
+            if (nrs.next() && nrs.getString("department") != null) {
+                navDepartment = nrs.getString("department");
+            }
+            PreparedStatement npst2 = navConn.prepareStatement(
+                "SELECT COUNT(*) FROM issues WHERE user_id = ? AND status IN ('Pending','Assigned','In Progress')");
+            npst2.setInt(1, navUid);
+            ResultSet nrs2 = npst2.executeQuery();
+            if (nrs2.next()) navActiveCount = nrs2.getInt(1);
+        } catch (Exception ignored) {}
+    }
+
+    String navRoleLabel = "Student";
+    if ("Faculty".equalsIgnoreCase(navDepartment)) navRoleLabel = "Faculty";
+    else if ("Staff".equalsIgnoreCase(navDepartment)) navRoleLabel = "Campus Staff";
+    else if (!navDepartment.isEmpty()) navRoleLabel = "Student • " + navDepartment;
+
     boolean overviewActive = navUri != null && navUri.endsWith("user-dashboard.jsp");
     boolean reportActive   = navUri != null && navUri.endsWith("report-issue.jsp");
     boolean historyActive  = navUri != null && navUri.endsWith("my-complaints.jsp");
     boolean profileActive  = navUri != null && navUri.endsWith("profile.jsp");
 %>
-<!-- Mobile top bar -->
-<div class="mobile-topbar">
-    <button class="mobile-menu-btn" id="sidebarToggle" aria-label="Toggle menu">
-        <i class="fas fa-bars"></i>
-    </button>
-    <a href="<%= navCtx %>/user-dashboard.jsp" class="mobile-topbar-brand">
-        <i class="fas fa-leaf"></i> CampusCare
-    </a>
-</div>
-<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div class="cc-sidebar-backdrop" id="ccSidebarBackdrop"></div>
 
-<aside class="app-sidebar" id="appSidebar">
-    <a href="<%= navCtx %>/user-dashboard.jsp" class="sidebar-brand">
-        <i class="fas fa-leaf"></i>
-        <span>CampusCare</span>
+<aside class="cc-sidebar" id="ccSidebar" aria-label="Primary Navigation">
+    <a href="<%= navCtx %>/user-dashboard.jsp" class="cc-sidebar-brand">
+        <span class="cc-brand-mark"><i class="fas fa-university"></i></span>
+        <span class="cc-brand-text">
+            <strong>CampusCare</strong>
+            <span><%= "Faculty".equalsIgnoreCase(navDepartment) ? "Faculty Portal" : ("Staff".equalsIgnoreCase(navDepartment) ? "Staff Portal" : "Student Portal") %></span>
+        </span>
     </a>
-    <nav class="sidebar-nav">
-        <div class="sidebar-section-label">Menu</div>
-        <a href="<%= navCtx %>/user-dashboard.jsp" class="sidebar-link<%= overviewActive ? " active" : "" %>">
-            <i class="fas fa-th-large"></i> Overview
+
+    <nav class="cc-sidebar-nav">
+        <div class="cc-nav-section">Workspace</div>
+        <a href="<%= navCtx %>/user-dashboard.jsp" class="cc-nav-item<%= overviewActive ? " active" : "" %>" title="Dashboard">
+            <i class="fas fa-th-large"></i>
+            <span class="cc-nav-label">Dashboard</span>
         </a>
-        <a href="<%= navCtx %>/report-issue.jsp" class="sidebar-link<%= reportActive ? " active" : "" %>">
-            <i class="fas fa-plus-circle"></i> New Request
+        <a href="<%= navCtx %>/report-issue.jsp" class="cc-nav-item<%= reportActive ? " active" : "" %>" title="Report New Issue">
+            <i class="fas fa-plus-circle"></i>
+            <span class="cc-nav-label">Report Issue</span>
         </a>
-        <a href="<%= navCtx %>/my-complaints.jsp" class="sidebar-link<%= historyActive ? " active" : "" %>">
-            <i class="fas fa-history"></i> History
+        <a href="<%= navCtx %>/my-complaints.jsp" class="cc-nav-item<%= historyActive ? " active" : "" %>" title="Track Complaints">
+            <i class="fas fa-clipboard-list"></i>
+            <span class="cc-nav-label">Track Complaints</span>
+            <% if (navActiveCount > 0) { %>
+                <span class="cc-nav-badge cc-tabular"><%= navActiveCount %></span>
+            <% } %>
         </a>
-        <div class="sidebar-section-label" style="margin-top:.5rem;">Account</div>
-        <a href="<%= navCtx %>/profile.jsp" class="sidebar-link<%= profileActive ? " active" : "" %>">
-            <i class="fas fa-user-circle"></i> Profile
+
+        <div class="cc-nav-section">Account</div>
+        <a href="<%= navCtx %>/profile.jsp" class="cc-nav-item<%= profileActive ? " active" : "" %>" title="Profile Settings">
+            <i class="fas fa-user-cog"></i>
+            <span class="cc-nav-label">Profile Settings</span>
+        </a>
+        <a href="<%= navCtx %>/index.jsp" class="cc-nav-item" title="Campus Overview">
+            <i class="fas fa-globe"></i>
+            <span class="cc-nav-label">Public Portal</span>
         </a>
     </nav>
-    <div class="sidebar-footer">
-        <a href="<%= navCtx %>/profile.jsp" class="sidebar-user sidebar-user-link" title="Go to Profile">
+
+    <div class="cc-sidebar-footer">
+        <a href="<%= navCtx %>/profile.jsp" class="cc-sidebar-user" title="View Profile">
             <% if (navProfileImage != null && !navProfileImage.trim().isEmpty()) { %>
-            <img src="<%= navCtx %>/uploads/<%= navProfileImage %>" alt="Profile" class="sidebar-avatar-img">
+                <img src="<%= navCtx %>/uploads/<%= ccEsc(navProfileImage) %>" alt="<%= ccEsc(navUserName) %>" class="cc-avatar-img">
             <% } else { %>
-            <span class="sidebar-avatar"><%= navInitial %></span>
+                <span class="cc-avatar"><%= ccEsc(navInitial) %></span>
             <% } %>
-            <div class="sidebar-user-info">
-                <strong><%= navUserName %></strong>
-                <span>Student / Staff</span>
+            <div class="cc-sidebar-user-meta">
+                <strong><%= ccEsc(navUserName) %></strong>
+                <span><%= ccEsc(navRoleLabel) %></span>
             </div>
-            <i class="fas fa-chevron-right sidebar-user-arrow"></i>
         </a>
-        <a href="<%= navCtx %>/LogoutServlet" class="sidebar-link sidebar-logout">
-            <i class="fas fa-sign-out-alt"></i> Logout
+        <a href="<%= navCtx %>/LogoutServlet" class="cc-nav-item cc-nav-logout" title="Sign Out">
+            <i class="fas fa-sign-out-alt"></i>
+            <span class="cc-nav-label">Sign Out</span>
         </a>
     </div>
 </aside>
-
-<script>
-(function(){
-    var btn = document.getElementById('sidebarToggle');
-    var sidebar = document.getElementById('appSidebar');
-    var overlay = document.getElementById('sidebarOverlay');
-    if(btn && sidebar && overlay){
-        btn.addEventListener('click',function(){
-            sidebar.classList.toggle('open');
-            overlay.classList.toggle('open');
-        });
-        overlay.addEventListener('click',function(){
-            sidebar.classList.remove('open');
-            overlay.classList.remove('open');
-        });
-    }
-})();
-</script>

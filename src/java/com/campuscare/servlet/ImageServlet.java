@@ -10,6 +10,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 @WebServlet("/uploads/*")
 public class ImageServlet extends HttpServlet {
@@ -17,6 +18,12 @@ public class ImageServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("userId") == null) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
 
         String pathInfo = request.getPathInfo();
         if (pathInfo == null || pathInfo.length() <= 1) {
@@ -30,21 +37,29 @@ public class ImageServlet extends HttpServlet {
             return;
         }
 
+        String lower = filename.toLowerCase();
+        if (!lower.endsWith(".jpg") && !lower.endsWith(".jpeg") && !lower.endsWith(".png")) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
         File uploadDir = UploadUtil.getUploadDirectory(getServletContext());
         File file = new File(uploadDir, filename);
+        String canonicalBase = uploadDir.getCanonicalPath() + File.separator;
+        if (!file.getCanonicalPath().startsWith(canonicalBase)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
 
         if (!file.exists() || !file.isFile()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
 
-        String mimeType = getServletContext().getMimeType(file.getName());
-        if (mimeType == null) {
-            mimeType = "application/octet-stream";
-        }
-
+        String mimeType = lower.endsWith(".png") ? "image/png" : "image/jpeg";
         response.setContentType(mimeType);
         response.setContentLengthLong(file.length());
+        response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "private, max-age=3600");
 
         try (FileInputStream in = new FileInputStream(file);

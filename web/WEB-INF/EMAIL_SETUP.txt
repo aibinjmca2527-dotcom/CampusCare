@@ -17,8 +17,8 @@ Steps:
 
    mail.enabled=true
    mail.smtp.host=smtp.gmail.com
-   mail.smtp.port=587
-   mail.smtp.starttls=true
+   mail.smtp.port=465
+   mail.smtp.starttls=false
    mail.smtp.username=YOUR_GMAIL@gmail.com
    mail.smtp.password=YOUR_APP_PASSWORD
    mail.from=CampusCare <YOUR_GMAIL@gmail.com>
