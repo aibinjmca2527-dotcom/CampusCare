@@ -333,7 +333,7 @@
         <div>
             <strong style="color:var(--cc-navy);">CampusCare</strong> — Smart Campus Issue Reporting &amp; Facility Management
         </div>
-        <div>University Operations Suite &copy; 2026</div>
+        <div>MCA SDG Project &bull; Sustainable Campus Initiative</div>
     </div>
 </footer>
 
